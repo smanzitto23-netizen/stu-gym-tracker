@@ -1,5 +1,5 @@
-STU GYM TRACKER 2.3 — OBIETTIVO CALORICO GIORNALIERO
+STU GYM TRACKER 2.6 — AGGIORNAMENTO GIORNO 1
 
-Novità: nella sezione Cibo trovi un obiettivo calorico giornaliero modificabile manualmente. Il riepilogo mostra calorie assunte, obiettivo, calorie rimanenti (o superate), barra di avanzamento e ripartizione delle calorie per colazione, spuntini, pranzo e cena. Il totale si aggiorna quando aggiungi o elimini alimenti.
+Modifiche: nel Giorno 1, subito dopo Alzate laterali manubri, aggiunte Alzate al mento impugnatura stretta — 3 × 8. Rimosso l’ultimo esercizio, Estensioni tricipiti sopra la testa — 2 × 12. Tutti gli altri esercizi restano invariati.
 
-Aggiornamento: esporta prima un backup JSON. Estrai lo ZIP e carica nella root del repository GitHub tutti i file inclusi, sostituendo quelli esistenti; esegui Commit changes e attendi il completamento verde di Pages. La chiave localStorage resta stuGymTracker_v1 e i dati esistenti vengono mantenuti. Il service worker usa una nuova cache per distribuire la versione aggiornata.
+Prima di aggiornare, esporta un backup JSON dall’app. Estrai lo ZIP e carica tutti i file nella root del repository GitHub, sostituendo quelli esistenti; poi esegui Commit changes e attendi il completamento di Pages. La chiave localStorage stuGymTracker_v1 è invariata per conservare lo storico e i dati salvati. Il service worker passa alla cache stu-gym-v11.
