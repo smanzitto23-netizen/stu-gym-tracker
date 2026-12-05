@@ -3,3 +3,5 @@ STU GYM TRACKER 2.6
 Giorno 1 aggiornato: aggiunte le Alzate al mento impugnatura stretta (3 x 8) subito dopo le Alzate laterali manubri; rimosse le Estensioni tricipiti sopra la testa.
 
 I dati preesistenti restano conservati nella chiave localStorage stuGymTracker_v1. Prima di aggiornare, esporta un backup JSON dall’app.
+
+Versione 2.7: aggiunta autenticazione email/password e sincronizzazione Supabase. Prima del primo accesso, conserva il backup JSON. Al primo accesso, se il cloud è vuoto, l’archivio locale viene caricato; se il cloud contiene già dati, questi vengono scaricati dopo aver conservato una copia locale pre-cloud.
