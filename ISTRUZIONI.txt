@@ -1,7 +1,7 @@
-STU GYM TRACKER 2.6
+STU GYM TRACKER 2.7 – CLOUD SYNC CORRETTA
 
-Giorno 1 aggiornato: aggiunte le Alzate al mento impugnatura stretta (3 x 8) subito dopo le Alzate laterali manubri; rimosse le Estensioni tricipiti sopra la testa.
+Questa versione aggiunge una sezione “Account e sincronizzazione” in Strumenti, con indicazione dell’account, stato cloud, sincronizzazione manuale e uscita. La sincronizzazione automatica è attiva dopo l’accesso e il completamento del controllo iniziale.
 
-I dati preesistenti restano conservati nella chiave localStorage stuGymTracker_v1. Prima di aggiornare, esporta un backup JSON dall’app.
+La chiave localStorage stuGymTracker_v1 è invariata. I dati locali non vengono cancellati. Se il cloud è vuoto, l’archivio locale viene trasferito; se il cloud contiene già dati, viene conservata una copia locale pre-cloud prima di scaricarli.
 
-Versione 2.7: aggiunta autenticazione email/password e sincronizzazione Supabase. Prima del primo accesso, conserva il backup JSON. Al primo accesso, se il cloud è vuoto, l’archivio locale viene caricato; se il cloud contiene già dati, questi vengono scaricati dopo aver conservato una copia locale pre-cloud.
+Prima dell’aggiornamento, conserva comunque un backup JSON dall’app.

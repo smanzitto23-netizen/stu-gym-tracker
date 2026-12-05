@@ -1,7 +1,11 @@
-STU GYM TRACKER 2.6 — AGGIORNAMENTO GIORNO 1
+STU GYM TRACKER 2.7 – AGGIORNAMENTO CLOUD
 
-Modifiche: nel Giorno 1, subito dopo Alzate laterali manubri, aggiunte Alzate al mento impugnatura stretta — 3 × 8. Rimosso l’ultimo esercizio, Estensioni tricipiti sopra la testa — 2 × 12. Tutti gli altri esercizi restano invariati.
+1. Dall’app attuale esporta un backup JSON e conservalo in File/iCloud Drive.
+2. Estrai questo ZIP.
+3. Nel repository GitHub stu-gym-tracker carica tutti i file nella root, sostituendo quelli esistenti.
+4. Esegui Commit changes e attendi la pubblicazione di GitHub Pages.
+5. Su iPhone apri il sito, aggiorna la pagina e, se necessario, chiudi e riapri la PWA.
+6. Apri Strumenti: nella scheda “Account e sincronizzazione” controlla l’account e lo stato. Se non sei collegato, accedi dalla schermata Cloud.
+7. Se il cloud è vuoto, il primo accesso trasferisce i dati locali. Verifica poi in Supabase → Table Editor → gym_tracker_data che compaia una riga.
 
-Prima di aggiornare, esporta un backup JSON dall’app. Estrai lo ZIP e carica tutti i file nella root del repository GitHub, sostituendo quelli esistenti; poi esegui Commit changes e attendi il completamento di Pages. La chiave localStorage stuGymTracker_v1 è invariata per conservare lo storico e i dati salvati. Il service worker passa alla cache stu-gym-v11.
-
-Versione 2.7: aggiunta autenticazione email/password e sincronizzazione Supabase. Prima del primo accesso, conserva il backup JSON. Al primo accesso, se il cloud è vuoto, l’archivio locale viene caricato; se il cloud contiene già dati, questi vengono scaricati dopo aver conservato una copia locale pre-cloud.
+La chiave localStorage stuGymTracker_v1 non è stata modificata. I dati locali restano sul dispositivo; prima dell’aggiornamento e del primo accesso conserva un backup. Non eliminare i dati del browser.

@@ -47,7 +47,7 @@ canvas{width:100%;height:220px;background:#fff;border:1px solid var(--line);bord
  <div class="section-title"><h2 id="daytitle">Giorno 1</h2><span class="muted" id="count"></span></div>
  <div id="exercises"></div>
  <button class="btn primary full" id="finish">✓ Salva allenamento</button>
- <p class="note">Inserisci il carico in kg e, se vuoi, le ripetizioni effettivamente completate. Per i manubri indica il peso di un singolo manubrio. I dati vengono salvati su questo iPhone/browser.</p>
+ <p class="note">Inserisci il carico in kg e, se vuoi, le ripetizioni effettivamente completate. Per i manubri indica il peso di un singolo manubrio. I dati vengono salvati su questo iPhone/browser e, quando sei connesso, sincronizzati con il cloud.</p>
 </section>
 <section id="nutrition" class="panel">
  <div class="hero" style="background:linear-gradient(120deg,#15966b,#42b995)"><small>ALIMENTAZIONE</small><h2>Un passo alla volta.</h2><p>Registra pasti, calorie, macronutrienti, acqua e peso corporeo.</p></div>
@@ -84,6 +84,13 @@ canvas{width:100%;height:220px;background:#fff;border:1px solid var(--line);bord
  <p class="note">Il grafico mostra il carico registrato nelle sedute salvate. I valori sono indicativi: confronta sempre esecuzioni e ripetizioni equivalenti.</p>
 </section>
 <section id="tools" class="panel">
+ <div class="section-title"><h2>Account e sincronizzazione</h2></div>
+ <div class="exercise" id="cloudPanel">
+  <div class="mealrow"><b>☁️ Stu Gym Tracker Cloud</b><span class="tag" id="cloudBadge">Verifica connessione…</span></div>
+  <p class="muted" id="cloudAccount" style="margin:8px 0">Controllo dell’account in corso.</p>
+  <div class="actions"><button class="btn primary" id="syncNowBtn" type="button">Sincronizza ora</button><button class="btn soft" id="logoutBtn" type="button" style="display:none">Esci dall’account</button></div>
+  <p class="note" style="margin-bottom:0">Lo storico resta salvato anche su questo iPhone. Quando l’account è collegato, allenamenti, alimentazione, peso e idratazione vengono sincronizzati con Supabase.</p>
+ </div>
  <div class="section-title"><h2>Timer recuperi</h2></div>
  <div class="timerbox"><div class="muted">TEMPO RIMANENTE</div><div class="clock" id="clock">01:30</div><div class="presets"><button class="preset" data-sec="60">60 sec</button><button class="preset" data-sec="90">90 sec</button><button class="preset" data-sec="120">120 sec</button><button class="preset" data-sec="180">180 sec</button></div><div class="actions" style="justify-content:center"><button class="btn primary" id="timerStart">Avvia</button><button class="btn soft" id="timerReset">Reset</button></div><p class="note" style="text-align:center;margin-bottom:0">A fine recupero: avviso sonoro e vibrazione (se supportata). Tieni l’app aperta in primo piano per sentire l’allarme.</p></div>
  <div class="section-title"><h2>Backup dati</h2></div>
@@ -107,14 +114,57 @@ const DAYS=[
 const KEY="stuGymTracker_v1";let data=JSON.parse(localStorage.getItem(KEY)||'{"sessions":[]}');
 data.sessions=data.sessions||[];data.foodEntries=data.foodEntries||[];data.weights=data.weights||[];data.water=data.water||{};data.goalWeight=data.goalWeight||null;data.foodGoalKcal=Number(data.foodGoalKcal)||2100;
 let selectedDay=0,remaining=90,timer=null;
-let supabaseClient=null, currentUser=null, syncTimer=null, syncing=false;
+let supabaseClient=null, currentUser=null, syncTimer=null, syncPromise=null, cloudInitPromise=null, cloudInitialisingUser=null, cloudReady=false;
 const SUPABASE_URL="https://txhfciaokwkdilpxeymn.supabase.co";
 const SUPABASE_KEY="sb_publishable_TuV-ejHGkJHnjpAfItmRow_Cg2W9bom";
 const save=()=>{localStorage.setItem(KEY,JSON.stringify(data));scheduleCloudSync()};
 function setCloudStatus(msg){const b=document.getElementById("cloudBadge");if(b)b.textContent=msg;}
-function scheduleCloudSync(){if(!currentUser||!supabaseClient)return;clearTimeout(syncTimer);syncTimer=setTimeout(syncToCloud,900);}
-async function syncToCloud(){if(!currentUser||!supabaseClient||syncing)return;syncing=true;setCloudStatus("Sincronizzazione…");try{const payload={user_id:currentUser.id,data,updated_at:new Date().toISOString()};const {error}=await supabaseClient.from("gym_tracker_data").upsert(payload,{onConflict:"user_id"});if(error)throw error;setCloudStatus("✓ Cloud sincronizzato");}catch(e){console.error("Cloud sync:",e);setCloudStatus("⚠ Errore sincronizzazione · dati locali conservati");}finally{syncing=false;}}
-async function initialiseCloudSession(session){currentUser=session?.user||null;const gate=el("authGate"),logout=el("logoutBtn");if(!currentUser){gate.style.display="flex";logout.style.display="none";setCloudStatus("Cloud non collegato");return;}gate.style.display="none";logout.style.display="inline-block";setCloudStatus("Verifica archivio cloud…");try{const {data:row,error}=await supabaseClient.from("gym_tracker_data").select("data,updated_at").eq("user_id",currentUser.id).maybeSingle();if(error)throw error;if(!row){await syncToCloud();setCloudStatus("✓ Archivio locale trasferito nel cloud");}else{localStorage.setItem(KEY+"_precloud_backup",JSON.stringify(data));data={...row.data,sessions:row.data.sessions||[],foodEntries:row.data.foodEntries||[],weights:row.data.weights||[],water:row.data.water||{},goalWeight:row.data.goalWeight??null,foodGoalKcal:Number(row.data.foodGoalKcal)||2100};localStorage.setItem(KEY,JSON.stringify(data));renderHistory();renderProgress();renderNutrition();setCloudStatus("✓ Dati recuperati dal cloud");}}catch(e){console.error("Cloud init:",e);setCloudStatus("⚠ Cloud non raggiungibile · dati locali conservati");alert("Non è stato possibile completare la sincronizzazione. I dati locali sono rimasti intatti. Controlla che la tabella gym_tracker_data sia stata creata e che l'accesso sia confermato.");}}
+function scheduleCloudSync(){if(!currentUser||!supabaseClient||!cloudReady)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncToCloud(),900);}
+async function syncToCloud(){
+ if(!currentUser||!supabaseClient||!cloudReady)return false;
+ if(syncPromise)return syncPromise;
+ const userId=currentUser.id;
+ syncPromise=(async()=>{
+  setCloudStatus("Sincronizzazione…");
+  try{
+   const payload={user_id:userId,data,updated_at:new Date().toISOString()};
+   const {error}=await supabaseClient.from("gym_tracker_data").upsert(payload,{onConflict:"user_id"});
+   if(error)throw error;
+   setCloudStatus("✓ Cloud sincronizzato");
+   return true;
+  }catch(e){console.error("Cloud sync:",e);setCloudStatus("⚠ Errore · dati locali conservati");return false;}
+ })();
+ try{return await syncPromise;}finally{syncPromise=null;}
+}
+async function initialiseCloudSession(session){
+ const user=session?.user||null;
+ if(!user){currentUser=null;cloudReady=false;cloudInitialisingUser=null;cloudInitPromise=null;el("authGate").style.display="flex";el("logoutBtn").style.display="none";el("cloudAccount").textContent="Accedi per attivare la sincronizzazione cloud.";setCloudStatus("Cloud non collegato");return;}
+ currentUser=user;
+ el("authGate").style.display="none";el("logoutBtn").style.display="inline-block";el("cloudAccount").textContent="Account collegato: "+(user.email||"email non disponibile");
+ if(cloudInitialisingUser===user.id&&cloudInitPromise)return cloudInitPromise;
+ if(cloudReady&&cloudInitialisingUser===user.id)return;
+ cloudInitialisingUser=user.id;cloudReady=false;setCloudStatus("Verifica archivio cloud…");
+ cloudInitPromise=(async()=>{
+  try{
+   const {data:row,error}=await supabaseClient.from("gym_tracker_data").select("data,updated_at").eq("user_id",user.id).maybeSingle();
+   if(error)throw error;
+   if(!row){
+    // Il cloud è vuoto: trasferisce lo stato locale esistente senza cancellarlo.
+    cloudReady=true;
+    const ok=await syncToCloud();
+    if(!ok)throw new Error("Il trasferimento iniziale non è riuscito.");
+    setCloudStatus("✓ Archivio locale trasferito nel cloud");
+   }else{
+    // Conserva una copia locale prima di applicare i dati già presenti nel cloud.
+    localStorage.setItem(KEY+"_precloud_backup",JSON.stringify(data));
+    const cloudData=row.data||{};
+    data={...cloudData,sessions:Array.isArray(cloudData.sessions)?cloudData.sessions:[],foodEntries:Array.isArray(cloudData.foodEntries)?cloudData.foodEntries:[],weights:Array.isArray(cloudData.weights)?cloudData.weights:[],water:cloudData.water||{},goalWeight:cloudData.goalWeight??null,foodGoalKcal:Number(cloudData.foodGoalKcal)||2100};
+    localStorage.setItem(KEY,JSON.stringify(data));renderHistory();renderProgress();renderNutrition();cloudReady=true;setCloudStatus("✓ Dati recuperati dal cloud");
+   }
+  }catch(e){cloudReady=false;console.error("Cloud init:",e);setCloudStatus("⚠ Cloud non raggiungibile · dati locali conservati");el("cloudAccount").textContent="Account: "+(user.email||"")+" · verifica connessione, conferma email e permessi della tabella.";}
+ })();
+ return cloudInitPromise;
+}
 
 const el=id=>document.getElementById(id);
 function renderDays(){el("days").innerHTML=DAYS.map((d,i)=>`<button class="day ${i===selectedDay?'active':''}" data-day="${i}"><b>Giorno ${i+1}</b><span>${d.short}</span></button>`).join("");document.querySelectorAll("[data-day]").forEach(b=>b.onclick=()=>{selectedDay=+b.dataset.day;renderDays();renderExercises()})}
@@ -180,10 +230,15 @@ el("waterReset").onclick=()=>{data.water[todayKey()]=0;save();renderNutrition()}
 el("saveWeight").onclick=()=>{const kg=Number(el("weightInput").value),goal=Number(el("goalInput").value);if(!kg||kg<20||kg>350){alert("Inserisci un peso valido in kg.");return}const today=todayKey();const existing=data.weights.findIndex(x=>x.date===today);if(existing>=0)data.weights[existing].kg=kg;else data.weights.push({date:today,kg});data.weights.sort((a,b)=>a.date.localeCompare(b.date));data.goalWeight=goal>0?goal:null;save();renderNutrition();alert("Peso e obiettivo salvati!")};
 
 
-if(window.supabase&&window.supabase.createClient){supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});supabaseClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>initialiseCloudSession(session),0)});supabaseClient.auth.getSession().then(({data})=>initialiseCloudSession(data.session));}else{el("authStatus").textContent="Servizio di autenticazione non disponibile. Verifica la connessione internet.";}
-el("loginBtn").onclick=async()=>{const email=el("authEmail").value.trim(),password=el("authPassword").value;if(!email||!password){el("authStatus").textContent="Inserisci email e password.";return}el("authStatus").textContent="Accesso in corso…";const {error}=await supabaseClient.auth.signInWithPassword({email,password});el("authStatus").textContent=error?error.message:"Accesso effettuato.";};
-el("signupBtn").onclick=async()=>{const email=el("authEmail").value.trim(),password=el("authPassword").value;if(!email||password.length<6){el("authStatus").textContent="Inserisci un'email valida e una password di almeno 6 caratteri.";return}el("authStatus").textContent="Creazione account…";const {data:result,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:location.href.split("?")[0]}});el("authStatus").textContent=error?error.message:(result.session?"Account creato. Accesso effettuato.":"Account creato. Controlla la tua email e conferma l'indirizzo prima di accedere.");};
-el("logoutBtn").onclick=async()=>{if(confirm("Vuoi uscire dall'account? I dati locali resteranno su questo dispositivo.")){await supabaseClient.auth.signOut();}};
+if(window.supabase&&window.supabase.createClient){
+ supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+ supabaseClient.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>initialiseCloudSession(session),0)});
+ supabaseClient.auth.getSession().then(({data,error})=>{if(error)throw error;return initialiseCloudSession(data.session)}).catch(e=>{console.error(e);setCloudStatus("⚠ Errore autenticazione");el("authStatus").textContent="Errore nel controllo della sessione: "+e.message;});
+}else{el("authStatus").textContent="Servizio di autenticazione non disponibile. Verifica la connessione internet.";setCloudStatus("Servizio non disponibile");}
+el("loginBtn").onclick=async()=>{if(!supabaseClient){el("authStatus").textContent="Servizio cloud non disponibile.";return}const email=el("authEmail").value.trim(),password=el("authPassword").value;if(!email||!password){el("authStatus").textContent="Inserisci email e password.";return}el("authStatus").textContent="Accesso in corso…";const {error}=await supabaseClient.auth.signInWithPassword({email,password});el("authStatus").textContent=error?error.message:"Accesso effettuato.";};
+el("signupBtn").onclick=async()=>{if(!supabaseClient){el("authStatus").textContent="Servizio cloud non disponibile.";return}const email=el("authEmail").value.trim(),password=el("authPassword").value;if(!email||password.length<6){el("authStatus").textContent="Inserisci un'email valida e una password di almeno 6 caratteri.";return}el("authStatus").textContent="Creazione account…";const {data:result,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:location.href.split("?")[0]}});el("authStatus").textContent=error?error.message:(result.session?"Account creato. Accesso effettuato.":"Account creato. Controlla la tua email e conferma l'indirizzo prima di accedere.");};
+el("logoutBtn").onclick=async()=>{if(supabaseClient&&confirm("Vuoi uscire dall'account? I dati locali resteranno su questo dispositivo.")){await supabaseClient.auth.signOut();}};
+el("syncNowBtn").onclick=async()=>{if(!currentUser){setCloudStatus("Accedi per sincronizzare");return}if(!cloudReady){setCloudStatus("Attendi il completamento del controllo cloud");return}const ok=await syncToCloud();if(!ok)alert("Sincronizzazione non riuscita. I dati locali sono conservati.");};
 renderDays();renderExercises();renderHistory();renderProgress();renderNutrition();renderMenu();showTime();
 if("serviceWorker" in navigator && location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script>
