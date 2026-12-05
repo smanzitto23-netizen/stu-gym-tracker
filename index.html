@@ -117,30 +117,35 @@ let selectedDay=0,remaining=90,timer=null;
 let supabaseClient=null, currentUser=null, syncTimer=null, syncPromise=null, cloudInitPromise=null, cloudInitialisingUser=null, cloudReady=false;
 const SUPABASE_URL="https://txhfciaokwkdilpxeymn.supabase.co";
 const SUPABASE_KEY="sb_publishable_TuV-ejHGkJHnjpAfItmRow_Cg2W9bom";
+const hasArchive=d=>!!(d&&((Array.isArray(d.sessions)&&d.sessions.length)||(Array.isArray(d.foodEntries)&&d.foodEntries.length)||(Array.isArray(d.weights)&&d.weights.length)||(d.water&&Object.keys(d.water).length)));
+const archiveCounts=d=>({sessions:(d?.sessions||[]).length,foodEntries:(d?.foodEntries||[]).length,weights:(d?.weights||[]).length,waterDays:Object.keys(d?.water||{}).length});
 const save=()=>{localStorage.setItem(KEY,JSON.stringify(data));scheduleCloudSync()};
 function setCloudStatus(msg){const b=document.getElementById("cloudBadge");if(b)b.textContent=msg;}
-function scheduleCloudSync(){if(!currentUser||!supabaseClient||!cloudReady)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncToCloud(),900);}
+function scheduleCloudSync(){if(!currentUser||!supabaseClient||!cloudReady)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncToCloud(),1200);}
 async function syncToCloud(){
  if(!currentUser||!supabaseClient||!cloudReady)return false;
  if(syncPromise)return syncPromise;
- const userId=currentUser.id;
+ const userId=currentUser.id, snapshot=JSON.parse(JSON.stringify(data));
  syncPromise=(async()=>{
   setCloudStatus("Sincronizzazione…");
   try{
-   const payload={user_id:userId,data,updated_at:new Date().toISOString()};
+   const payload={user_id:userId,data:snapshot,updated_at:new Date().toISOString()};
    const {error}=await supabaseClient.from("gym_tracker_data").upsert(payload,{onConflict:"user_id"});
    if(error)throw error;
-   setCloudStatus("✓ Cloud sincronizzato");
+   const {data:check,error:checkError}=await supabaseClient.from("gym_tracker_data").select("data,updated_at").eq("user_id",userId).single();
+   if(checkError)throw checkError;
+   const expected=archiveCounts(snapshot), actual=archiveCounts(check?.data||{});
+   if(JSON.stringify(expected)!==JSON.stringify(actual))throw new Error("Verifica dei conteggi non riuscita.");
+   setCloudStatus(`✓ Cloud verificato · ${actual.sessions} allenamenti · ${actual.weights} pesi`);
    return true;
-  }catch(e){console.error("Cloud sync:",e);setCloudStatus("⚠ Errore · dati locali conservati");return false;}
+  }catch(e){console.error("Cloud sync:",e);setCloudStatus("⚠ Errore verifica · dati locali conservati");return false;}
  })();
  try{return await syncPromise;}finally{syncPromise=null;}
 }
 async function initialiseCloudSession(session){
  const user=session?.user||null;
  if(!user){currentUser=null;cloudReady=false;cloudInitialisingUser=null;cloudInitPromise=null;el("authGate").style.display="flex";el("logoutBtn").style.display="none";el("cloudAccount").textContent="Accedi per attivare la sincronizzazione cloud.";setCloudStatus("Cloud non collegato");return;}
- currentUser=user;
- el("authGate").style.display="none";el("logoutBtn").style.display="inline-block";el("cloudAccount").textContent="Account collegato: "+(user.email||"email non disponibile");
+ currentUser=user;el("authGate").style.display="none";el("logoutBtn").style.display="inline-block";el("cloudAccount").textContent="Account collegato: "+(user.email||"email non disponibile");
  if(cloudInitialisingUser===user.id&&cloudInitPromise)return cloudInitPromise;
  if(cloudReady&&cloudInitialisingUser===user.id)return;
  cloudInitialisingUser=user.id;cloudReady=false;setCloudStatus("Verifica archivio cloud…");
@@ -148,22 +153,27 @@ async function initialiseCloudSession(session){
   try{
    const {data:row,error}=await supabaseClient.from("gym_tracker_data").select("data,updated_at").eq("user_id",user.id).maybeSingle();
    if(error)throw error;
+   const localHas=hasArchive(data), cloudHas=hasArchive(row?.data);
    if(!row){
-    // Il cloud è vuoto: trasferisce lo stato locale esistente senza cancellarlo.
     cloudReady=true;
-    const ok=await syncToCloud();
-    if(!ok)throw new Error("Il trasferimento iniziale non è riuscito.");
-    setCloudStatus("✓ Archivio locale trasferito nel cloud");
-   }else{
-    // Conserva una copia locale prima di applicare i dati già presenti nel cloud.
+    if(localHas){const ok=await syncToCloud();if(!ok)throw new Error("Trasferimento iniziale non riuscito.");}
+    else setCloudStatus("Cloud vuoto · importa il backup storico");
+   }else if(!cloudHas&&localHas){
+    // La riga cloud esiste ma è vuota: non sovrascrivere l'archivio locale.
+    localStorage.setItem(KEY+"_precloud_backup",JSON.stringify(data));cloudReady=true;
+    const ok=await syncToCloud();if(!ok)throw new Error("Recupero archivio locale non riuscito.");
+   }else if(cloudHas){
+    // Conserva una copia locale prima di applicare il cloud.
     localStorage.setItem(KEY+"_precloud_backup",JSON.stringify(data));
-    const cloudData=row.data||{};
-    data={...cloudData,sessions:Array.isArray(cloudData.sessions)?cloudData.sessions:[],foodEntries:Array.isArray(cloudData.foodEntries)?cloudData.foodEntries:[],weights:Array.isArray(cloudData.weights)?cloudData.weights:[],water:cloudData.water||{},goalWeight:cloudData.goalWeight??null,foodGoalKcal:Number(cloudData.foodGoalKcal)||2100};
-    localStorage.setItem(KEY,JSON.stringify(data));renderHistory();renderProgress();renderNutrition();cloudReady=true;setCloudStatus("✓ Dati recuperati dal cloud");
+    data={...row.data,sessions:Array.isArray(row.data.sessions)?row.data.sessions:[],foodEntries:Array.isArray(row.data.foodEntries)?row.data.foodEntries:[],weights:Array.isArray(row.data.weights)?row.data.weights:[],water:row.data.water||{},goalWeight:row.data.goalWeight??null,foodGoalKcal:Number(row.data.foodGoalKcal)||2100};
+    localStorage.setItem(KEY,JSON.stringify(data));renderHistory();renderProgress();renderNutrition();cloudReady=true;
+    const c=archiveCounts(data);setCloudStatus(`✓ Cloud caricato · ${c.sessions} allenamenti · ${c.weights} pesi`);
+   }else{
+    // Sia locale sia cloud sono vuoti: non dichiarare una migrazione completata.
+    cloudReady=true;setCloudStatus("Cloud vuoto · importa il backup storico");
    }
-  }catch(e){cloudReady=false;console.error("Cloud init:",e);setCloudStatus("⚠ Cloud non raggiungibile · dati locali conservati");el("cloudAccount").textContent="Account: "+(user.email||"")+" · verifica connessione, conferma email e permessi della tabella.";}
- })();
- return cloudInitPromise;
+  }catch(e){cloudReady=false;console.error("Cloud init:",e);setCloudStatus("⚠ Verifica cloud non riuscita · dati locali conservati");el("cloudAccount").textContent="Account: "+(user.email||"")+" · controlla connessione e permessi.";}
+ })();return cloudInitPromise;
 }
 
 const el=id=>document.getElementById(id);
@@ -184,7 +194,13 @@ function playAlarm(){try{if(alarmAudio){if(alarmAudio.state==="suspended")alarmA
 el("timerStart").onclick=()=>{if(timer){clearInterval(timer);timer=null;el("timerStart").textContent="Riprendi";return}prepareAlarm();if(remaining<=0)remaining=90;el("timerStart").textContent="Pausa";timer=setInterval(()=>{if(remaining>0){remaining--;showTime()}else{clearInterval(timer);timer=null;el("timerStart").textContent="Avvia";playAlarm();}},1000)};
 el("timerReset").onclick=()=>{clearInterval(timer);timer=null;remaining=90;showTime();el("timerStart").textContent="Avvia"};
 el("export").onclick=()=>{const blob=new Blob([JSON.stringify({app:"Stu Gym Tracker",version:2,exportedAt:new Date().toISOString(),data},null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="stu-gym-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(a.href)};
-el("importFile").onchange=async e=>{try{const obj=JSON.parse(await e.target.files[0].text());if(!obj.data||!Array.isArray(obj.data.sessions))throw Error();if(confirm("Importare il backup? I dati attuali verranno sostituiti.")){data={...obj.data,foodEntries:obj.data.foodEntries||[],weights:obj.data.weights||[],water:obj.data.water||{},goalWeight:obj.data.goalWeight||null};save();renderHistory();renderProgress();renderNutrition();alert("Backup importato.")}}catch{alert("File di backup non valido.")}e.target.value=""};
+el("importFile").onchange=async e=>{try{if(!e.target.files?.[0])return;const obj=JSON.parse(await e.target.files[0].text());if(!obj.data||!Array.isArray(obj.data.sessions))throw Error("Formato backup non valido");const restored={...obj.data,sessions:obj.data.sessions||[],foodEntries:obj.data.foodEntries||[],weights:obj.data.weights||[],water:obj.data.water||{},goalWeight:obj.data.goalWeight??null,foodGoalKcal:Number(obj.data.foodGoalKcal)||2100};const c=archiveCounts(restored);const msg=`Backup trovato:
+• ${c.sessions} allenamenti
+• ${c.foodEntries} registrazioni alimentari
+• ${c.weights} pesate
+• ${c.waterDays} giorni di idratazione
+
+Importarlo? La copia locale attuale verrà conservata come backup prima della sostituzione.`;if(confirm(msg)){localStorage.setItem(KEY+"_preimport_backup",JSON.stringify(data));data=restored;localStorage.setItem(KEY,JSON.stringify(data));renderHistory();renderProgress();renderNutrition();if(currentUser&&supabaseClient){cloudReady=true;const ok=await syncToCloud();if(!ok)throw Error("Backup importato sul dispositivo, ma verifica cloud non riuscita. Riprova con ‘Sincronizza ora’.");alert(`Ripristino completato e verificato su Supabase!\n${c.sessions} allenamenti · ${c.foodEntries} alimenti · ${c.weights} pesate.`);}else{alert("Backup ripristinato sul dispositivo. Accedi al Cloud per sincronizzarlo.");}}}catch(err){console.error(err);alert("Importazione non completata: "+(err.message||"file non valido"));}e.target.value=""};
 
 const WEEK_MENU=[
 {day:"Lunedì",meals:[["Colazione","Yogurt greco 0% 250 g · avena 50 g · banana 120 g · mandorle 10 g"],["Pranzo","Pasta 80 g · pollo 180 g · passata 150 g · parmigiano 10 g · olio EVO 10 g · verdure 200 g (Adriano: pollo 200 g)"],["Spuntino","Skyr 170 g · mela 180 g · noci 10 g · 2 gallette di riso"],["Cena","Salmone 180 g · patate 250 g · insalata 200 g · pane 40 g · olio EVO 10 g"]]},
@@ -238,7 +254,7 @@ if(window.supabase&&window.supabase.createClient){
 el("loginBtn").onclick=async()=>{if(!supabaseClient){el("authStatus").textContent="Servizio cloud non disponibile.";return}const email=el("authEmail").value.trim(),password=el("authPassword").value;if(!email||!password){el("authStatus").textContent="Inserisci email e password.";return}el("authStatus").textContent="Accesso in corso…";const {error}=await supabaseClient.auth.signInWithPassword({email,password});el("authStatus").textContent=error?error.message:"Accesso effettuato.";};
 el("signupBtn").onclick=async()=>{if(!supabaseClient){el("authStatus").textContent="Servizio cloud non disponibile.";return}const email=el("authEmail").value.trim(),password=el("authPassword").value;if(!email||password.length<6){el("authStatus").textContent="Inserisci un'email valida e una password di almeno 6 caratteri.";return}el("authStatus").textContent="Creazione account…";const {data:result,error}=await supabaseClient.auth.signUp({email,password,options:{emailRedirectTo:location.href.split("?")[0]}});el("authStatus").textContent=error?error.message:(result.session?"Account creato. Accesso effettuato.":"Account creato. Controlla la tua email e conferma l'indirizzo prima di accedere.");};
 el("logoutBtn").onclick=async()=>{if(supabaseClient&&confirm("Vuoi uscire dall'account? I dati locali resteranno su questo dispositivo.")){await supabaseClient.auth.signOut();}};
-el("syncNowBtn").onclick=async()=>{if(!currentUser){setCloudStatus("Accedi per sincronizzare");return}if(!cloudReady){setCloudStatus("Attendi il completamento del controllo cloud");return}const ok=await syncToCloud();if(!ok)alert("Sincronizzazione non riuscita. I dati locali sono conservati.");};
+el("syncNowBtn").onclick=async()=>{if(!currentUser){setCloudStatus("Accedi per sincronizzare");return}if(!cloudReady){setCloudStatus("Attendi il completamento del controllo cloud");return}if(!hasArchive(data)){setCloudStatus("Archivio locale vuoto · importa il backup JSON");alert("Non risultano dati nell’archivio locale. Usa ‘Importa backup’ nella stessa sezione Strumenti per recuperare lo storico, poi la sincronizzazione partirà automaticamente.");return}const ok=await syncToCloud();if(!ok)alert("Sincronizzazione o verifica non riuscita. I dati locali sono conservati.");};
 renderDays();renderExercises();renderHistory();renderProgress();renderNutrition();renderMenu();showTime();
 if("serviceWorker" in navigator && location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 </script>

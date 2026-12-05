@@ -1,7 +1,7 @@
-STU GYM TRACKER 2.7 – CLOUD SYNC CORRETTA
+STU GYM TRACKER 2.8 – RECUPERO E VERIFICA CLOUD
 
-Questa versione aggiunge una sezione “Account e sincronizzazione” in Strumenti, con indicazione dell’account, stato cloud, sincronizzazione manuale e uscita. La sincronizzazione automatica è attiva dopo l’accesso e il completamento del controllo iniziale.
+Questa versione evita di sovrascrivere un archivio locale con una riga cloud vuota. La sincronizzazione controlla anche i conteggi dopo l’upsert. Se locale e cloud sono vuoti, non mostra una falsa conferma: chiede di importare il backup JSON.
 
-La chiave localStorage stuGymTracker_v1 è invariata. I dati locali non vengono cancellati. Se il cloud è vuoto, l’archivio locale viene trasferito; se il cloud contiene già dati, viene conservata una copia locale pre-cloud prima di scaricarli.
+Ripristino storico: Strumenti → Backup dati → Importa backup. Seleziona il file stu-gym-backup-2026-12-05.json. L’app mostra il numero di allenamenti, alimenti, pesate e giorni di idratazione prima della conferma. Dopo l’importazione, se l’account è collegato, trasferisce i dati e verifica i conteggi su Supabase.
 
-Prima dell’aggiornamento, conserva comunque un backup JSON dall’app.
+La chiave localStorage stuGymTracker_v1 è invariata. Prima dell’aggiornamento conserva comunque una copia del backup JSON.

@@ -1,11 +1,11 @@
-STU GYM TRACKER 2.7 – AGGIORNAMENTO CLOUD
+STU GYM TRACKER 2.8 – AGGIORNAMENTO E RECUPERO
 
-1. Dall’app attuale esporta un backup JSON e conservalo in File/iCloud Drive.
+1. Conserva il file JSON di backup storico sul tuo iPhone (app File).
 2. Estrai questo ZIP.
-3. Nel repository GitHub stu-gym-tracker carica tutti i file nella root, sostituendo quelli esistenti.
-4. Esegui Commit changes e attendi la pubblicazione di GitHub Pages.
-5. Su iPhone apri il sito, aggiorna la pagina e, se necessario, chiudi e riapri la PWA.
-6. Apri Strumenti: nella scheda “Account e sincronizzazione” controlla l’account e lo stato. Se non sei collegato, accedi dalla schermata Cloud.
-7. Se il cloud è vuoto, il primo accesso trasferisce i dati locali. Verifica poi in Supabase → Table Editor → gym_tracker_data che compaia una riga.
+3. Carica tutti i file nella root del repository GitHub stu-gym-tracker, sostituendo quelli esistenti, e fai Commit changes.
+4. Attendi GitHub Pages; poi aggiorna la PWA su iPhone. Se necessario chiudi e riapri la PWA per ricaricare la cache.
+5. Apri Strumenti → Backup dati → Importa backup. Seleziona stu-gym-backup-2026-12-05.json.
+6. Controlla i conteggi mostrati e conferma. Con l’account già collegato, l’app sincronizza e verifica il trasferimento su Supabase.
+7. In Supabase → Table Editor → gym_tracker_data verifica che data contenga 9 sessions, 22 foodEntries e 3 weights.
 
-La chiave localStorage stuGymTracker_v1 non è stata modificata. I dati locali restano sul dispositivo; prima dell’aggiornamento e del primo accesso conserva un backup. Non eliminare i dati del browser.
+Non eliminare i dati del browser e non uscire dall’account durante il recupero. La chiave localStorage stuGymTracker_v1 resta invariata.
