@@ -1,12 +1,12 @@
 {
-  "name": "Stu Gym Tracker 2.2",
-  "short_name": "Stu Gym 2.2",
-  "description": "Allenamento, alimentazione e progressi",
+  "name": "Stu Gym Tracker",
+  "short_name": "Stu Gym",
+  "description": "Allenamento, alimentazione e monitoraggio della composizione corporea.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f5f7fb",
-  "theme_color": "#f6f8fc",
+  "background_color": "#111111",
+  "theme_color": "#111111",
   "icons": [
     {
       "src": "icon-192.png",
